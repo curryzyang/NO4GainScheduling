@@ -1,0 +1,39 @@
+{
+  "initial_conditions": 300,
+  "methods": [
+    "numerical",
+    "NO best",
+    "ref10"
+  ],
+  "NO_best_epoch": 999,
+  "family": "four sine modes per state; eight independent Normal(0,0.05^2) coefficients; exact cell averages",
+  "seeds": {
+    "first": 1234,
+    "last": 1533
+  },
+  "horizon_seconds": 15,
+  "monitor_period_seconds": 0.01,
+  "bin_count": 30,
+  "bin_edges": "common logarithmically spaced edges in seconds",
+  "density": "count/(total_completed_intervals*bin_width_seconds)",
+  "normalization": "sum(bin_width_seconds*probability_density_per_second)=1",
+  "first_interval": "t=0 to first update included",
+  "terminal_tail": "right-censored and excluded",
+  "weighting": "pooled completed intervals, weighted by event count",
+  "completed_intervals": {
+    "numerical": 37589,
+    "NO best": 37784,
+    "ref10": 6390
+  },
+  "density_integrals": {
+    "numerical": 1.0,
+    "NO best": 0.9999999999999999,
+    "ref10": 0.9999999999999999
+  },
+  "source_histogram_sha256": {
+    "numerical": "9af1618e6a8e87274abc2097c1b8476f4d12589bfba2de92bb6eafe4c9abffa6",
+    "NO best": "f1bc77c0c0729d9ac0a7a206fcfce4d0a61e5da8c6780d4404808c8a5a7cd9bb",
+    "ref10": "3e1b3af25882b5c68636734d1e92685ad5e1793651b82855bba5f8311e7b745f"
+  },
+  "storage": "histogram drawing tables; no per-initial-condition trajectories or raw intervals"
+}

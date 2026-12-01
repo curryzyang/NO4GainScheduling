@@ -1,0 +1,56 @@
+{
+  "initial_condition": "u0=0.1*sin(3*pi*x), v0=-u0; exact cell averages",
+  "state_norm": "sqrt(dx*sum_i(u_i^2+v_i^2))",
+  "config": {
+    "grid": 101,
+    "horizon": 15.0,
+    "monitor_period": 0.01,
+    "dt": 0.01,
+    "cells": 40,
+    "nu": 1.2,
+    "R_NO": 0.2,
+    "zeta": 1.5,
+    "R_L": 0.5
+  },
+  "methods": [
+    "numerical",
+    "NO epoch 1",
+    "NO epoch 100",
+    "NO epoch 999",
+    "ref10"
+  ],
+  "sources": {
+    "numerical": {
+      "execution_site": "remote",
+      "source_trajectory_sha256": "c46cd224dadfe6b9d7e8606aaffa1ec94bf72806ec7bb54c486eb007e7db6595",
+      "source_result_sha256": "d4de188fff552f9930bc180f55d13fca9383413cf62f6cf5836ac6b2dea0b686"
+    },
+    "NO epoch 1": {
+      "execution_site": "remote",
+      "source_trajectory_sha256": "8d2c9835bbb7badc91fe88c31c1dc9f5e22921c28dae97e9e6a7061acfb2433b",
+      "source_result_sha256": "0b954bd72886a14f2d68284ff1a087c15e4ff03beb7935e3ebd90cecdfc96299"
+    },
+    "NO epoch 100": {
+      "execution_site": "remote",
+      "source_trajectory_sha256": "dc65d6708260782c146c76650eabe6d21308de0779968870b3f9070b10c20471",
+      "source_result_sha256": "fedc6936962bd19a0222dd8183334a5027d3f800e67a377b16b6c2fc5396aa18"
+    },
+    "NO epoch 999": {
+      "execution_site": "remote",
+      "source_trajectory_sha256": "8745b05f330d9f287ee1262e64ce6a7f6ae50a0e6b5ff51e9bd7dca430d9100e",
+      "source_result_sha256": "b44389edc7fb864f1ad21302327dc65196decaaf7e61f45acf6dac74e735a4e2"
+    },
+    "ref10": {
+      "execution_site": "local",
+      "source_trajectory_sha256": "77250c3e3ee02e5daaeda57fa1ebf1e545a5c3d6f3e07fe77c2980783d804c71",
+      "source_result_sha256": "c54e5f94b27c29efab2960b78fb34c4d8623a919b429b520948a50a4340d62fb"
+    }
+  },
+  "reference_note": "The ref10 curve is a local numerical reference computed with the same plant, initial condition and discretization.",
+  "kernel_mse": {
+    "NO epoch 1": 0.16614067161635457,
+    "NO epoch 100": 0.009340891963893401,
+    "NO epoch 999": 0.00017536578818576286
+  },
+  "kernel_mse_scope": "Mean MSE over the 31 common frozen trajectory profiles, relative to numerical kernels on the saved grid, with deployment boundary projection."
+}

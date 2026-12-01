@@ -1,0 +1,32 @@
+{
+  "schema": "noetc-ne-ref10-2026-11-30-v3",
+  "trigger": "ne",
+  "nu": 1.2,
+  "zeta": 1.5,
+  "R_NO": 0.2,
+  "threshold_gain": 0.24,
+  "source": "empirical_numerical_calibration",
+  "continuous_theorem_certified": false,
+  "calibration": {
+    "candidate_R_NO": [
+      0.05,
+      0.1,
+      0.2,
+      0.5,
+      0.8
+    ],
+    "initial_conditions": [
+      "fixed sine",
+      "random seed 7",
+      "random seed 19"
+    ],
+    "selection": "largest candidate satisfying every criterion for every calibration initial condition",
+    "reference_R_NO": 0.05,
+    "limits": {
+      "peak_ratio_to_reference": 1.05,
+      "final_ratio": 0.0001,
+      "state_energy_ratio_to_reference": 1.1,
+      "relative_state_trajectory_L2": 0.05
+    }
+  }
+}
