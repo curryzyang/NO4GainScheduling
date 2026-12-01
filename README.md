@@ -10,9 +10,9 @@ The default dataset contains **10,000 supervised samples**. Each sample is gener
 4. Numerically solving the corresponding frozen kernel equations on the 101-node triangular grid.
 5. Saving the coefficient input and all four numerical kernels as a supervised input/target pair.
 
-The branch input concatenates 100 samples of each of `lambda`, `mu`, `sigma_plus`, and `sigma_minus`, followed by the scalar `q`, giving **401 input values**. These sensor values are evaluated from the analytic functions. `rho` is a feedback parameter and is excluded from the kernel operator input. Initial conditions are also excluded from this input.
+The branch input concatenates 100 samples of each of `lambda`, `mu`, `sigma_plus`, and `sigma_minus`, followed by the scalar `q`, giving **401 input values**. These sensor values are evaluated from the analytic functions. `rho` excluded from the kernel operator input.
 
-The generation seed is 20261201. A shuffled split with seed 20261202 assigns **8,000 / 1,000 / 1,000** samples to training, validation, and testing. No learned model is needed to generate numerical targets. These samples cover the specified coefficient trajectory over $[0,15]$.
+A shuffled split assigns **8,000 / 1,000 / 1,000** samples to training, validation, and testing. These samples cover the specified coefficient trajectory over $[0,15]$.
 
 ## DeepONet and training
 
@@ -20,13 +20,10 @@ The generation seed is 20261201. A shuffled split with seed 20261202 assigns **8
 |---|---|
 | Branch | `401 -> 256 -> 256 -> 512`, reshaped to `(batch, 4, 128)` |
 | Trunk | `(x, xi) -> (2*x-1, 2*xi-1) -> MLP(2 -> 256 -> 256 -> 128)` |
-| Output | Branch/trunk inner product over 128 features, plus one bias per kernel: `(batch, 4, queries)` |
 
-Hidden layers use `tanh`. The trunk is shared by the four kernels. The affine coordinate normalization maps the triangular physical domain into the corresponding triangle within `[-1,1]^2`; it does not fill or resample the entire square.
+Hidden layers use `tanh`. The trunk is shared by the four kernels. The affine coordinate normalization maps the triangular physical domain into the corresponding triangle within `[-1,1]^2`.
 
-The default training uses batch size 32, 1,000 epochs, AdamW with learning rate 0.001 and weight decay 0.00001, and a step scheduler that halves the learning rate every 200 epochs. Each optimization batch samples 1,024 distinct grid coordinates shared by its 32 coefficient profiles. Of these, 256 are explicitly sampled boundary points; 768 are sampled from the remaining grid points and may include additional boundary points. Validation evaluates all 5,151 grid points. Normalization is fitted using the training split, and the loss is normalized kernel MSE. The training seed is 42.
-
-`best.pt` is selected by the lowest validation MSE in physical kernel units. `val_grid_max` is the largest absolute kernel error over all validation profiles, four kernels, and grid points; it is not MAE. Training validation uses raw network output. Evaluation and closed-loop deployment project the known diagonal and incoming-edge kernel data by default; `--no-project-boundaries` disables this projection.
+The default training uses batch size 32, 1,000 epochs, AdamW with learning rate 0.001 and weight decay 0.00001, and a step scheduler that halves the learning rate every 200 epochs.
 
 ## Run the pipeline
 
@@ -40,7 +37,7 @@ python check_environment.py
 python verify.py --with-torch --out validation.json
 ```
 
-For the supplied CUDA 12.8 GPU environment, install `requirements-cuda.txt` instead. For CPU execution, run `python check_environment.py --allow-cpu` and pass `--device cpu` to training, evaluation, and experiment commands. Model weights and the generated training arrays are not included in this repository.
+For the supplied CUDA 12.8 GPU environment, install `requirements-cuda.txt` instead. For CPU execution, run `python check_environment.py --allow-cpu` and pass `--device cpu` to training, evaluation, and experiment commands. 
 
 ### Generate data and train
 
@@ -69,9 +66,9 @@ python plot_results.py --results results/generated/different_approximation_error
   --epochs 1 100 999 --pdf
 ```
 
-This experiment uses the single fixed sine initial condition and includes both numerical references plus the three supplied NO checkpoints. The resulting figure contains only state L2 norms. The bundled run's best checkpoint is epoch 999; a new training run can select another epoch. In that case, replace `999` in the plotting command with that model's actual epoch. Experiment commands refuse to overwrite an existing output directory.
+This experiment includes both numerical references(new triggering condition whose $\hat{e}_j$ is replaced by exact kernels), your previous paper(ref10) plus the three supplied NO checkpoints. The resulting figure plots state L2 norms.
 
-### Run the independent 300-initial-condition experiment
+### Run the independent 300 initial-conditions experiment
 
 ```bash
 python run_experiments.py initial-conditions \
@@ -82,23 +79,7 @@ python run_experiments.py initial-conditions \
 python plot_results.py --results results/generated/initial_conditions_300 --pdf
 ```
 
-This experiment accepts exactly one NO checkpoint and compares only numerical, NO best, and ref10. It writes compact histogram tables and audit summaries, without per-initial-condition trajectory folders. Numerical-kernel caching reuses identical coefficient-profile solves across initial conditions and preserves the simulated dynamics. Cached timing values must not be used as a solver-versus-NO speed comparison.
-
-## Files
-
-| File | Purpose |
-|---|---|
-| `physics.py`, `kernel_solver.py`, `simulation.py` | Coefficient profiles, numerical kernels, finite-volume plant, and triggering |
-| `generate_data.py`, `model.py`, `train.py`, `evaluate.py` | Dataset generation, DeepONet, training, and kernel error evaluation |
-| `run_experiments.py`, `experiment_design.py` | Fixed-state approximation comparisons and independent random-state experiments |
-| `event_statistics.py`, `accuracy_analysis.py` | Inter-event statistics and state-trajectory comparisons |
-| `plotting.py`, `plot_results.py`, `plot_bundled_results.py` | Title-free state-norm plots and inter-event histograms |
-| `configs/threshold.json` | Norm-trigger parameters and empirical calibration settings |
-| `verify.py`, `test_*.py` | Numerical and experiment-consistency checks |
-| `benchmark.py`, `calibrate_threshold.py`, `check_environment.py` | Timing, numerical threshold calibration, and environment checks |
-| `results/` | The two included experiments: CSV, metadata, and PNG/SVG/PDF figures |
-
-Run the dependency-light numerical checks with `python -m unittest discover -p 'test_*.py'` and `python verify.py --out validation.json`. Add `--with-torch` for the model, training, checkpoint-resume, and inference checks. Generated datasets, training checkpoints, logs, and additional runs are excluded from Git by `.gitignore`; the included result tables and figures are tracked.
+This experiment compares numerical, NO best, and ref10. 
 
 ## Results
 
@@ -117,5 +98,3 @@ u_0(x)=\sum_{k=1}^4 a_k\sin(k\pi x),\qquad
 v_0(x)=\sum_{k=1}^4 b_k\sin(k\pi x),
 \qquad a_k,b_k\overset{\mathrm{iid}}{\sim}\mathcal N(0,0.05^2).
 $$
-
-Seeds 1234 through 1533 generate independent coefficient draws. All three methods use the same initial-condition bank, initialized with exact cell averages.
