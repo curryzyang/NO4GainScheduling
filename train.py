@@ -1,3 +1,4 @@
+"""Train Cartesian DeepONet, save checkpoints, CSV/JSON logs and exact resume."""
 from __future__ import annotations
 
 import argparse
@@ -59,14 +60,37 @@ def validate(model, x, y, indices, coords, batch_size, device):
     return square/count, max_error
 
 
+def train_batch(model, optimizer, x, y, ids, coords, boundary_ids, query_count, rng, device):
+    m = min(query_count, y.shape[-1])
+    if m == y.shape[-1]:
+        qi = np.arange(m)
+    else:
+        nb = min(m//4, len(boundary_ids))
+        bi = rng.choice(boundary_ids, nb, replace=False)
+        pool = np.setdiff1d(np.arange(y.shape[-1]), bi, assume_unique=True)
+        qi = np.concatenate([bi, rng.choice(pool, m-nb, replace=False)])
+    bx = torch.from_numpy(np.array(x[ids])).to(device)
+    by = torch.from_numpy(np.array(y[ids][:, :, qi])).to(device)
+    target = (by-model.output_mean[None, :, None])/model.output_std[None, :, None]
+    optimizer.zero_grad(set_to_none=True)
+    loss = (model.normalized(bx, coords[qi])-target).square().mean()
+    if not torch.isfinite(loss):
+        raise FloatingPointError("Nonfinite training loss")
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
+    optimizer.step()
+    return loss.item()
+
+
 def main():
-    p = argparse.ArgumentParser(description='Train the Cartesian DeepONet and save model checkpoints.')
-    p.add_argument("--data", default="data/trajectory_10000")
-    p.add_argument("--out", default="runs/trajectory_10000")
-    p.add_argument("--epochs", type=int, default=1000)
-    p.add_argument("--batch-size", type=int, default=32)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--data", default="data/mixed_40000")
+    p.add_argument("--out", default="runs/mixed_40000")
+    p.add_argument("--epochs", type=int, default=2000)
+    p.add_argument("--batch-size", type=int, default=128)
     p.add_argument("--queries", type=int, default=1024)
     p.add_argument("--width", type=int, default=256)
+    p.add_argument("--branch-width", type=int, default=512)
     p.add_argument("--latent", type=int, default=128)
     p.add_argument("--activation", choices=["tanh", "relu"], default="tanh")
     p.add_argument("--lr", type=float, default=.001)
@@ -77,12 +101,17 @@ def main():
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--device", default="cuda")
     p.add_argument("--resume", type=Path)
-    p.add_argument("--checkpoint-epochs", type=int, nargs="+", default=[1, 5, 10, 25, 50, 100, 250, 500, 1000])
+    p.add_argument("--memory-check", metavar="TRAIN_BATCHES", type=int,
+                   help="Short run using full training and validation batch shapes, without checkpoints")
+    p.add_argument("--memory-report", type=Path, default=Path("runs/memory_check.json"))
+    p.add_argument("--checkpoint-epochs", type=int, nargs="+", default=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 1500, 2000])
     args = p.parse_args()
-    if min(args.epochs, args.batch_size, args.queries, args.width, args.latent, args.step_size, args.threads) < 1:
+    if min(args.epochs, args.batch_size, args.queries, args.width, args.branch_width, args.latent, args.step_size, args.threads) < 1:
         p.error("Counts must be positive")
     if not (args.lr > 0 and 0 < args.gamma <= 1 and args.weight_decay >= 0):
         p.error("Invalid optimizer settings")
+    if args.memory_check is not None and (args.memory_check < 1 or args.resume):
+        p.error("Memory check needs a positive batch count and a fresh model")
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -109,12 +138,52 @@ def main():
         raise ValueError("Target shape/coordinate packing mismatch")
     with np.load(data/"splits.npz") as split:
         train_ids, val_ids = split["train"], split["val"]
-    model = DeepONet(meta["sensors"], args.width, args.latent, args.activation)
+    model = DeepONet(meta["sensors"], args.width, args.latent, args.activation, args.branch_width)
     normalization(model, x, y, train_ids)
+    if args.memory_check is not None and min(len(train_ids), len(val_ids)) < args.batch_size:
+        p.error("Memory check requires full-sized training and validation batches")
+    cuda_check = args.memory_check is not None and device.type == "cuda"
+    if cuda_check:
+        torch.cuda.reset_peak_memory_stats(device)
     model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, args.step_size, args.gamma)
     rng = np.random.default_rng(args.seed)
+    coords = torch.from_numpy(coordinates(meta["grid"])).to(device)
+    ii, jj = np.triu_indices(meta["grid"])
+    boundary_ids = np.flatnonzero((jj == meta["grid"]-1) | (ii == jj) | (ii == 0))
+    if args.memory_check is not None:
+        report = dict(schema=SCHEMA, dataset_fingerprint=data_hash, device=str(device),
+                      model_config=model.config, batch_size=args.batch_size,
+                      train_queries=min(args.queries, y.shape[-1]), validation_queries=y.shape[-1])
+        if cuda_check:
+            free, total = torch.cuda.mem_get_info(device)
+            report.update(gpu=torch.cuda.get_device_name(device), free_bytes_before_batches=free,
+                          device_total_bytes=total)
+        losses = []
+        try:
+            model.train()
+            for _ in range(args.memory_check):
+                ids = rng.choice(train_ids, size=args.batch_size, replace=False)
+                losses.append(train_batch(model, optimizer, x, y, ids, coords, boundary_ids,
+                                          args.queries, rng, device))
+            val_loss, val_error = validate(model, x, y, val_ids[:args.batch_size], coords,
+                                           args.batch_size, device)
+            synchronize(device)
+            if not np.isfinite([val_loss, val_error]).all():
+                raise FloatingPointError("Nonfinite validation error")
+            report.update(status="pass", train_loss=losses, validation_mse=val_loss,
+                          validation_grid_max=val_error)
+        except (RuntimeError, FloatingPointError) as exc:
+            report.update(status="failed", error=str(exc), train_loss=losses)
+            raise
+        finally:
+            if cuda_check:
+                report.update(peak_allocated_bytes=torch.cuda.max_memory_allocated(device),
+                              peak_reserved_bytes=torch.cuda.max_memory_reserved(device))
+            save_json(args.memory_report, report)
+            print(json.dumps(report, indent=2), flush=True)
+        return
     epoch0, best = 0, float("inf")
     training_run_id = uuid.uuid4().hex
     if args.resume:
@@ -144,9 +213,6 @@ def main():
         out.mkdir(parents=True, exist_ok=False)
     if args.epochs <= epoch0:
         raise ValueError("--epochs is the total target and must exceed the resumed epoch")
-    coords = torch.from_numpy(coordinates(meta["grid"])).to(device)
-    ii, jj = np.triu_indices(meta["grid"])
-    boundary_ids = np.flatnonzero((jj == meta["grid"]-1) | (ii == jj) | (ii == 0))
     stop = [False]
     def request_stop(signum, frame):
         stop[0] = True
@@ -158,6 +224,8 @@ def main():
                dataset_fingerprint=data_hash, parameter_count=sum(a.numel() for a in model.parameters()),
                loss="normalized per-kernel MSE; validation is physical raw-grid MSE",
                deployment="known boundary data projected by default in Predictor"))
+    save_json(out/"model_summary.json", model.size_summary())
+    print("Model:", model.size_summary(), flush=True)
     csv_path = out/"history.csv"
     fields = ["epoch", "train_normalized_mse", "val_mse", "val_grid_max", "lr", "epoch_seconds"]
     if args.resume and csv_path.exists():
@@ -183,26 +251,9 @@ def main():
                 total_loss, seen = 0., 0
                 for start_i in range(0, len(indices), args.batch_size):
                     ids = indices[start_i:start_i+args.batch_size]
-                    # Sample a boundary subset, then draw from all remaining grid points.
-                    m = min(args.queries, y.shape[-1])
-                    if m == y.shape[-1]:
-                        qi = np.arange(m)
-                    else:
-                        nb = min(m//4, len(boundary_ids))
-                        bi = rng.choice(boundary_ids, nb, replace=False)
-                        pool = np.setdiff1d(np.arange(y.shape[-1]), bi, assume_unique=True)
-                        qi = np.concatenate([bi, rng.choice(pool, m-nb, replace=False)])
-                    bx = torch.from_numpy(np.array(x[ids])).to(device)
-                    by = torch.from_numpy(np.array(y[ids][:, :, qi])).to(device)
-                    target = (by-model.output_mean[None, :, None])/model.output_std[None, :, None]
-                    optimizer.zero_grad(set_to_none=True)
-                    loss = (model.normalized(bx, coords[qi])-target).square().mean()
-                    if not torch.isfinite(loss):
-                        raise FloatingPointError("Nonfinite training loss")
-                    loss.backward()
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), 10.)
-                    optimizer.step()
-                    total_loss += loss.item()*len(ids)
+                    loss = train_batch(model, optimizer, x, y, ids, coords, boundary_ids,
+                                       args.queries, rng, device)
+                    total_loss += loss*len(ids)
                     seen += len(ids)
                 val, max_error = validate(model, x, y, val_ids, coords, args.batch_size, device)
                 lr = optimizer.param_groups[0]["lr"]
@@ -217,7 +268,7 @@ def main():
                 f.flush()
                 bundle = dict(schema=SCHEMA, epoch=epoch, best_val=best, model_config=model.config,
                     training_run_id=training_run_id,
-                    training_domain=dict(scope=meta["scope"], horizon=meta["horizon"]),
+                    training_domain=dict(scope=meta["scope"], sampling=meta["sampling"], grid=meta["grid"], sensors=meta["sensors"]),
                     dataset_fingerprint=data_hash, model_state=model.state_dict(),
                     training_config={k: vars(args)[k] for k in ["batch_size", "queries", "lr", "weight_decay", "step_size", "gamma", "seed"]},
                     optimizer=optimizer.state_dict(), scheduler=scheduler.state_dict(),
@@ -226,8 +277,14 @@ def main():
                 atomic_checkpoint(out/"last.pt", bundle)
                 if improved:
                     atomic_checkpoint(out/"best.pt", bundle)
+                    atomic_checkpoint(out/"best_weights.pt", {k:bundle[k] for k in
+                        ["schema","epoch","best_val","model_config","training_run_id",
+                         "dataset_fingerprint","model_state","training_domain"]})
                 if epoch in args.checkpoint_epochs:
                     atomic_checkpoint(out/f"epoch_{epoch:04d}.pt", bundle)
+                save_json(out/"checkpoint_sizes.json", {
+                    "units":"bytes", "files":{p.name:p.stat().st_size for p in sorted(out.glob("*.pt"))},
+                    "note":"best_weights.pt excludes optimizer/RNG; best.pt and last.pt include training state"})
                 status = dict(row, best_val=best, total_epochs=args.epochs,
                               status="stopped" if stop[0] else ("complete" if epoch == args.epochs else "running"))
                 save_json(out/"status.json", status)

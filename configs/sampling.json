@@ -1,0 +1,120 @@
+{
+  "mixture": {
+    "order": ["general", "target", "hard"],
+    "weights": [0.60, 0.25, 0.15],
+    "note": "Configurable initial allocation; not an empirically optimal ratio. Independent draws in each split.",
+    "target_exact_speed_fraction": 0.5,
+    "target_original_pair_fraction": 0.75,
+    "target_low_minus_fraction": 0.7,
+    "low_minus_offset": [0.4, 1.6],
+    "target_plus_offset": [1.9, 2.1],
+    "target_speed": {
+      "lambda": {"amplitude": 0.3, "frequency_pi": 2.0},
+      "mu": {"amplitude": 0.5, "frequency_pi": 1.0}
+    },
+    "near_speed": {
+      "lambda": {"amplitude": [0.3, 0.32], "frequency_pi": [1.8, 2.2]},
+      "mu": {"amplitude": [0.48, 0.5], "frequency_pi": [1.0, 1.2]}
+    },
+    "hard_pairs": [["bump", "bump"], ["bump", "sinusoidal"], ["sinusoidal", "bump"], ["sinusoidal", "sinusoidal"]],
+    "hard_pair_weights": [0.35, 0.25, 0.20, 0.20],
+    "hard_low_minus_fraction": 0.5,
+    "bump_center_bins": [[0.0, 0.2], [0.2, 0.8], [0.8, 1.0]],
+    "bump_center_weights": [0.25, 0.5, 0.25]
+  },
+  "q": 1.2,
+  "rho": 0.3,
+  "speed_shapes": {
+    "mode_weights": [0.40, 0.10, 0.10, 0.40],
+    "mixed_fraction": 0.30,
+    "bump_width": [0.12, 0.30],
+    "random_field_length": [0.12, 0.35]
+  },
+  "speed_amplitude": [
+    0.3,
+    0.5
+  ],
+  "speed_frequency_pi": [
+    1.0,
+    4.0
+  ],
+  "family_order": [
+    "exponential",
+    "sinusoidal",
+    "bump",
+    "polynomial",
+    "original"
+  ],
+  "family_weights_each_component": [
+    0.15,
+    0.15,
+    0.15,
+    0.15,
+    0.4
+  ],
+  "sigma_plus": {
+    "offset": [
+      1.6,
+      2.4
+    ],
+    "span": [
+      0.24,
+      2.660060195615034
+    ],
+    "envelope": [
+      1.6,
+      5.0600601956150335
+    ],
+    "sine_angular_frequency": [
+      5.026548245743669,
+      7.5398223686155035
+    ],
+    "exponential_rate": [
+      0.8,
+      1.2
+    ],
+    "bump_beta": [
+      4.0,
+      6.0
+    ],
+    "bump_center": [
+      0.0,
+      1.0
+    ],
+    "higher_order_fraction": 0.2,
+    "original_spatial_change_max": 2.216716829679195
+  },
+  "sigma_minus": {
+    "offset": [
+      0.32,
+      7.92
+    ],
+    "span": [
+      4.0,
+      6.0
+    ],
+    "envelope": [
+      0.32,
+      13.92
+    ],
+    "sine_angular_frequency": [
+      5.026548245743669,
+      7.5398223686155035
+    ],
+    "exponential_rate": [
+      0.8,
+      1.2
+    ],
+    "bump_beta": [
+      4.0,
+      6.0
+    ],
+    "bump_center": [
+      0.0,
+      1.0
+    ],
+    "higher_order_fraction": 0.2,
+    "original_spatial_change_max": 5.0
+  },
+  "sigma_minus_shape_reference_note": "Configurable provisional defaults: same new shape references as sigma_plus; offsets/spans use sigma_minus original ranges. User explicitly confirmed the three new shape references for sigma_plus."
+}

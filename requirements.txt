@@ -1,4 +1,7 @@
+# Ubuntu 22.04 x86_64, Python 3.10, RTX 5080 (Blackwell).
+# A CUDA 12.8 PyTorch wheel is explicitly selected; no DeepXDE is required.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
 numpy==1.26.4
 scipy==1.13.1
 matplotlib==3.8.4
-torch==2.7.1

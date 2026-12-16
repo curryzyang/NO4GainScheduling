@@ -1,3 +1,4 @@
+"""Small, dependency-light utilities shared by the standalone server scripts."""
 from __future__ import annotations
 
 import csv
@@ -11,10 +12,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA = "noetc-ne-ref10-2026-11-30-v3"
+SCHEMA = "noetc-ne1211-speed-shapes-branch512-v1"
 DEFAULT_NU = 1.2
-DEFAULT_R_NO = 0.2  # Empirical Ref10/NE choice; see the shipped calibration JSON.
-DEFAULT_THRESHOLD_FILE = Path(__file__).resolve().parent/"configs/threshold.json"
+DEFAULT_R_NO = 0.3  # Simulation setting aligned with NEV3.
+DEFAULT_THRESHOLD_FILE = Path(__file__).resolve().parent/"configs/experiment.json"
 
 
 def load_trigger_config(r_no=None, path=None):

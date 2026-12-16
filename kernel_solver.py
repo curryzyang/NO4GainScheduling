@@ -1,3 +1,9 @@
+"""Characteristic sparse kernel solver, adapted from clean_simulation legacy_core.
+
+The directional stencil is retained; the wrapper solves the manuscript flux
+variables P=K Lambda. It supports spatially varying velocities and uses the
+11-16 plus-sign transformation. No historical training targets are loaded.
+"""
 from types import SimpleNamespace
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -174,26 +180,9 @@ def solve_kernels(profile):
 
 class NumericalProvider:
     name = "numerical"
-    def __init__(self, cells=40):
-        self.cells = cells
+
     def kernel(self, profile):
         return solve_kernels(profile)
 
     def __call__(self, profile):
-        return Gain(profile, self.kernel(profile),self.cells)
-
-
-def residuals(profile,k):
-    """Interior finite-difference PDE residual; exclude stencil boundary layers."""
-    n=len(profile.x);dx=1/(n-1)
-    deriv_x=np.gradient(k,dx,axis=2)
-    kl=k.copy()
-    kl[[0,2]]*=profile.lam[None,:,None]
-    kl[[1,3]]*=-profile.mu[None,:,None]
-    deriv_xi=np.gradient(kl,dx,axis=1)
-    signs=np.stack([profile.lam,profile.lam,-profile.mu,-profile.mu])[:,None,:]
-    source=np.stack([k[1]*profile.minus[:,None],k[0]*profile.plus[:,None],
-                     k[3]*profile.minus[:,None],k[2]*profile.plus[:,None]])
-    r=signs*deriv_x+deriv_xi+source
-    ii,jj=np.indices((n,n));mask=(ii>=2)&(jj-ii>=3)&(jj<n-2)
-    return float(np.sqrt(np.mean(r[:,mask]**2)))
+        return Gain(profile, self.kernel(profile))

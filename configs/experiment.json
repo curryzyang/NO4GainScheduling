@@ -1,0 +1,10 @@
+{
+  "schema": "noetc-ne1211-speed-shapes-branch512-v1",
+  "trigger": "ne",
+  "nu": 1.2,
+  "R_NO": 0.3,
+  "zeta": 1.5,
+  "R_L": 0.1,
+  "source": "NEV3 simulation thresholds; R_NO=0.3, R_L=0.1; not a theorem certificate",
+  "continuous_theorem_certified": false
+}
